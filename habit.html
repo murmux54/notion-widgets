@@ -21,6 +21,8 @@
     .heat-wrap{overflow:auto;padding-bottom:4px}.heat-grid{display:grid;grid-template-columns:repeat(53,10px);grid-template-rows:repeat(7,10px);grid-auto-flow:column;gap:3px;width:max-content}.heat{width:10px;height:10px;border-radius:2px;background:#292929}.heat.done{background:var(--green)}.heat.future,.heat.off{opacity:.25}.history-note{color:var(--danger);font-size:11px;margin-top:8px}
     .gate{position:fixed;inset:0;background:rgba(18,18,18,.96);display:none;place-items:center;padding:20px;z-index:20}.gate.open{display:grid}.gate-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}.gate-title{font-size:20px;font-weight:700}.gate-copy{color:var(--sub);margin:8px 0 14px}.field label{display:block;font-size:11px;color:var(--sub);margin-bottom:4px}.field input{width:100%;background:#181818;color:var(--text);border:1px solid #494949;border-radius:8px;padding:10px}.remember{display:flex;gap:8px;align-items:center;color:var(--sub);margin:10px 0}.primary{width:100%;border:0;background:#e7e6e2;color:#1d1d1d;border-radius:8px;padding:10px;font-weight:700;cursor:pointer}.gate-error{min-height:20px;color:var(--danger);font-size:12px;margin:6px 0}
     @media(max-width:720px){.shell{padding:12px}.range{font-size:20px}.top{align-items:center}.updated{display:none}.summary{grid-template-columns:1fr 1fr}.summary .stat:last-child{grid-column:1/-1}.matrix .habit-col{min-width:190px}.detail-grid{grid-template-columns:1fr}.detail-stats{grid-template-columns:repeat(3,1fr)}.mini{padding:8px}.mini b{font-size:17px}}
+    #habitDetails{max-width:45%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px}
+    @media(max-width:560px){.matrix{min-width:326px;table-layout:fixed}.matrix th,.matrix td{padding:6px 2px}.matrix .habit-col{width:100px;min-width:0;padding-inline:6px;overflow-wrap:anywhere}.matrix .badge{display:block;width:fit-content;margin:0 0 3px}.check{width:30px;height:32px}}
   </style>
 </head>
 <body>
@@ -34,7 +36,7 @@
       <div class="stat"><div class="stat-label">有効な習慣</div><div class="stat-value" id="activeCount">—</div><div class="stat-note">Notionの表示順で自動反映</div></div>
     </section>
     <section class="card">
-      <div class="card-head"><div><div class="card-title">週間チェック</div><div class="card-copy">未来日と対象外日は編集できません</div></div></div>
+      <div class="card-head"><div><div class="card-title">週間チェック</div><div class="card-copy">未来日と対象外日は編集できません</div></div><select id="habitDetails" aria-label="習慣の詳細"><option value="">習慣の詳細</option></select></div>
       <div class="table-wrap"><table class="matrix"><thead id="matrixHead"></thead><tbody id="matrixBody"></tbody></table></div>
     </section>
     <section class="card detail" id="detail">
@@ -46,11 +48,11 @@
       </div>
     </section>
   </main>
-  <div class="gate" id="authGate"><form class="gate-card" id="authForm"><div class="gate-title">Habit Trackerを開く</div><div class="gate-copy">Todayウィジェットと同じアクセスキーを入力してください。キーはGitHubやURLには保存されません。</div><div class="field"><label for="accessKey">アクセスキー</label><input id="accessKey" type="password" minlength="32" autocomplete="off" required></div><label class="remember"><input id="rememberKey" type="checkbox" checked>この端末に保存する</label><div class="gate-error" id="authError" role="alert"></div><button class="primary" id="authSubmit">接続</button></form></div>
+  <div class="gate" id="authGate"><form class="gate-card" id="authForm"><div class="gate-title">Habit Trackerを開く</div><div class="gate-copy">Todayウィジェットと同じアクセスキーを入力してください。</div><div class="field"><label for="accessKey">アクセスキー</label><input id="accessKey" type="password" minlength="32" autocomplete="off" required></div><label class="remember"><input id="rememberKey" type="checkbox">この端末に保存する</label><div class="gate-error" id="authError" role="alert"></div><button class="primary" id="authSubmit">接続</button></form></div>
   <script>
     'use strict';
     const API_URL='https://script.google.com/macros/s/AKfycby9evkpysGi7Xy1VmT-2PkPsZGc5pmGN3WCqKotZBngSCyVlSHNTCDFgBwszZy68rG7Ug/exec';
-    const TOKEN_KEY='notionHomeWidget.accessKey.v1';
+    const TOKEN_KEY='notionHabitWidget.accessKey.v1';
     const DAYS=['日','月','火','水','木','金','土'];
     const state={token:'',today:'',habits:[],logs:[],historyComplete:true,selectedId:'',month:''};
     const $=selector=>document.querySelector(selector);
@@ -75,41 +77,52 @@
     function setBusy(busy){$('#app').classList.toggle('loading',busy)}
     function showError(error){const box=$('#error');box.textContent=error&&error.message?error.message:String(error);box.style.display='block'}
     function hideError(){$('#error').style.display='none'}
-    function savedKey(){return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}
-    function rememberKey(token,persistent){localStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(TOKEN_KEY);(persistent?localStorage:sessionStorage).setItem(TOKEN_KEY,token);state.token=token}
-    function forgetKey(){localStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(TOKEN_KEY);state.token=''}
+    function savedKey(){try{return localStorage.getItem(TOKEN_KEY)||''}catch(_){return ''}}
+    function rememberKey(token,persistent){
+      state.token=token;
+      try{if(persistent)localStorage.setItem(TOKEN_KEY,token);else localStorage.removeItem(TOKEN_KEY)}catch(_){}
+    }
+    function forgetKey(){rememberKey('',false)}
     function openAuth(message=''){$('#app').hidden=true;$('#authGate').classList.add('open');$('#authError').textContent=message;$('#accessKey').value='';setTimeout(()=>$('#accessKey').focus(),0)}
     function closeAuth(){$('#authGate').classList.remove('open');$('#app').hidden=false;$('#authError').textContent=''}
     function handleError(error){setBusy(false);if(error&&error.code==='UNAUTHORIZED'){forgetKey();openAuth(error.message)}else showError(error)}
 
     async function loadHabits(token=state.token){
       setBusy(true);hideError();
-      try{const result=await api('habits',{},token);state.token=token;state.today=result.date;state.habits=result.habits||[];state.logs=(result.logs||[]).filter(log=>log.done);state.historyComplete=result.historyComplete!==false;state.month=result.date.slice(0,7);renderAll();$('#updated').textContent='更新 '+new Date(result.updatedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});return result}
+      try{const result=await api('habits',{},token);state.token=token;state.today=result.date;state.habits=result.habits||[];state.logs=(result.logs||[]).filter(log=>log.done);state.historyComplete=result.historyComplete!==false;state.month=result.date.slice(0,7);renderAll();$('#updated').textContent='更新 '+new Date(result.updatedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'});return result}
       finally{setBusy(false)}
     }
     function activeHabits(){return state.habits.filter(habit=>habit.state==='有効').sort((a,b)=>(a.order??999)-(b.order??999))}
     function doneSet(habitId){return new Set(state.logs.filter(log=>log.habitId===habitId&&log.done).map(log=>log.date))}
     function due(habit,date){
-      if(habit.state!=='有効'||date>state.today||(habit.startDate&&date<habit.startDate))return false;
+      if(date>state.today||(habit.startDate&&date<habit.startDate))return false;
       if(habit.frequency==='曜日指定')return (habit.weekdays||[]).includes(DAYS[parseDate(date).getDay()]);
       return true;
     }
     function scheduledDates(habit,start,end){const dates=[];for(let cursor=parseDate(start),last=parseDate(end);cursor<=last;cursor=addDays(cursor,1)){const date=iso(cursor);if(due(habit,date))dates.push(date)}return dates}
     function weekDates(){const start=monday(state.today);return Array.from({length:7},(_,index)=>iso(addDays(start,index)))}
 
-    function renderAll(){renderSummary();renderMatrix();if(state.selectedId)renderDetail()}
+    function renderAll(){
+      renderSummary();
+      renderMatrix();
+      const details=$('#habitDetails');
+      details.replaceChildren(new Option('習慣の詳細',''));
+      state.habits.forEach(habit=>details.add(new Option(habit.name+(habit.state==='休止'?'（休止）':''),habit.id)));
+      details.value=state.selectedId;
+      if(state.selectedId)renderDetail();
+    }
     function renderSummary(){
       const habits=activeHabits(),dates=weekDates(),todayDue=habits.filter(h=>due(h,state.today)),keys=new Set(state.logs.map(log=>logKey(log.habitId,log.date)));
       const todayDone=todayDue.filter(h=>keys.has(logKey(h.id,state.today))).length;
       let weekDone=0,weekGoal=0;habits.forEach(h=>{const eligible=dates.filter(date=>due(h,date));const goal=h.frequency==='週回数'?Math.max(1,Number(h.weeklyTarget)||1):eligible.length;weekGoal+=goal;weekDone+=Math.min(goal,eligible.filter(date=>keys.has(logKey(h.id,date))).length)});
-      $('#todayCount').textContent=todayDone+' / '+todayDue.length;$('#todayRate').textContent=pct(todayDone,todayDue.length)+'%';$('#weekCount').textContent=weekDone+' / '+weekGoal;$('#weekRate').textContent=pct(weekDone,weekGoal)+'%';$('#activeCount').textContent=habits.length;
+      $('#todayCount').textContent=todayDone+' / '+todayDue.length;$('#todayRate').textContent=todayDue.length?pct(todayDone,todayDue.length)+'%':'対象なし';$('#weekCount').textContent=weekDone+' / '+weekGoal;$('#weekRate').textContent=weekGoal?pct(weekDone,weekGoal)+'%':'対象なし';$('#activeCount').textContent=habits.length;
       const range=dates[0].replaceAll('-','.')+' — '+dates[6].slice(5).replaceAll('-','.');$('#range').textContent=range;
     }
     function renderMatrix(){
       const dates=weekDates(),today=state.today;
       $('#matrixHead').innerHTML='<tr><th class="habit-col">習慣</th>'+dates.map(date=>{const d=parseDate(date);return '<th class="day-head '+(date===today?'today':'')+'">'+DAYS[d.getDay()]+'<br>'+String(d.getMonth()+1)+'/'+String(d.getDate())+'</th>'}).join('')+'</tr>';
       const keys=new Set(state.logs.map(log=>logKey(log.habitId,log.date)));
-      $('#matrixBody').innerHTML=activeHabits().map(habit=>'<tr><td class="habit-col"><button class="habit-btn" data-detail="'+habit.id+'"><span class="habit-name"><span class="badge">'+esc(habit.category)+'</span>'+esc(habit.name)+'</span><span class="habit-meta">'+esc(habit.criterion||'基準なし')+'</span></button></td>'+dates.map(date=>{const completed=keys.has(logKey(habit.id,date)),enabled=due(habit,date);return '<td><button type="button" class="check '+(completed?'done':'')+'" data-habit="'+habit.id+'" data-date="'+date+'" aria-label="'+esc(habit.name)+' '+date+'" '+(enabled?'':'disabled')+'></button></td>'}).join('')+'</tr>').join('');
+      $('#matrixBody').innerHTML=activeHabits().map(habit=>'<tr><td class="habit-col"><button class="habit-btn" data-detail="'+habit.id+'"><span class="habit-name"><span class="badge">'+esc(habit.category)+'</span>'+esc(habit.name)+'</span><span class="habit-meta">'+esc(habit.criterion||'基準なし')+'</span></button></td>'+dates.map(date=>{const completed=keys.has(logKey(habit.id,date)),enabled=due(habit,date)||completed;return '<td><button type="button" class="check '+(completed?'done':'')+'" data-habit="'+habit.id+'" data-date="'+date+'" aria-label="'+esc(habit.name)+' '+date+'" aria-pressed="'+completed+'" '+(enabled?'':'disabled')+'></button></td>'}).join('')+'</tr>').join('')||'<tr><td colspan="8">有効な習慣はありません</td></tr>';
     }
 
     function habitStats(habit){
@@ -129,7 +142,7 @@
     }
     function renderDetail(){
       const habit=state.habits.find(item=>item.id===state.selectedId);if(!habit){state.selectedId='';$('#detail').classList.remove('open');return}
-      $('#detail').classList.add('open');$('#detailName').textContent=habit.name;$('#detailSub').textContent=[habit.category,habit.criterion,habit.frequency].filter(Boolean).join(' · ');
+      $('#detail').classList.add('open');$('#detailName').textContent=habit.name;$('#detailSub').textContent=[habit.category,habit.criterion,habit.frequency,habit.state==='休止'?'休止':''].filter(Boolean).join(' · ');
       const stats=habitStats(habit);$('#streak').textContent=stats.current+stats.unit;$('#best').textContent=stats.best+stats.unit;$('#completion').textContent=stats.rate+'%';$('#historyNote').textContent=state.historyComplete?'':'履歴件数が上限に達したため、最長記録と達成率は参考値です。';renderCalendar(habit);renderHeatmap(habit);
     }
     function renderCalendar(habit){
@@ -138,22 +151,31 @@
       for(let day=1;day<=last.getDate();day++){const date=iso(new Date(year,month-1,day,12)),classes=['cal-day'];if(done.has(date))classes.push('done');if(date>state.today)classes.push('future');else if(!due(habit,date))classes.push('off');cells.push('<div class="'+classes.join(' ')+'" title="'+date+'">'+day+'</div>')}$('#calendar').innerHTML=cells.join('');
     }
     function renderHeatmap(habit){
-      const year=Number(state.today.slice(0,4)),first=new Date(year,0,1,12),last=new Date(year,11,31,12),offset=first.getDay(),done=doneSet(habit.id),cells=[];$('#heatTitle').textContent=year+'年 ヒートマップ';
+      const year=Number(state.month.slice(0,4)),first=new Date(year,0,1,12),last=new Date(year,11,31,12),offset=first.getDay(),done=doneSet(habit.id),cells=[];$('#heatTitle').textContent=year+'年 ヒートマップ';
       for(let cursor=first,index=0;cursor<=last;cursor=addDays(cursor,1),index++){const date=iso(cursor),week=Math.floor((offset+index)/7)+1,row=cursor.getDay()+1,classes=['heat'];if(done.has(date))classes.push('done');if(date>state.today)classes.push('future');else if(!due(habit,date))classes.push('off');cells.push('<span class="'+classes.join(' ')+'" style="grid-column:'+week+';grid-row:'+row+'" title="'+date+'"></span>')}$('#heatmap').innerHTML=cells.join('');
     }
 
     $('#authForm').addEventListener('submit',async event=>{event.preventDefault();const token=$('#accessKey').value.trim(),button=$('#authSubmit');button.disabled=true;$('#authError').textContent='接続中…';try{await loadHabits(token);rememberKey(token,$('#rememberKey').checked);closeAuth()}catch(error){forgetKey();$('#authError').textContent=error.message}finally{button.disabled=false}});
     $('#changeKey').addEventListener('click',()=>{forgetKey();openAuth()});
+    function openDetail(id){
+      state.selectedId=id;
+      $('#habitDetails').value=id;
+      if(!id){$('#detail').classList.remove('open');return}
+      state.month=state.today.slice(0,7);
+      renderDetail();
+      $('#detail').scrollIntoView({behavior:'smooth',block:'start'});
+    }
+    $('#habitDetails').addEventListener('change',event=>openDetail(event.target.value));
     $('#matrixBody').addEventListener('click',async event=>{
-      const detail=event.target.closest('[data-detail]');if(detail){state.selectedId=detail.dataset.detail;state.month=state.today.slice(0,7);renderDetail();$('#detail').scrollIntoView({behavior:'smooth',block:'start'});return}
+      const detail=event.target.closest('[data-detail]');if(detail){openDetail(detail.dataset.detail);return}
       const button=event.target.closest('.check');if(!button||button.disabled)return;const done=!button.classList.contains('done');button.classList.add('busy');button.disabled=true;hideError();
       try{const result=await api('toggleHabit',{habitId:button.dataset.habit,date:button.dataset.date,done});state.logs=state.logs.filter(log=>!(log.habitId===button.dataset.habit&&log.date===button.dataset.date));if(result.log)state.logs.push(result.log);renderAll()}
       catch(error){handleError(error)}finally{button.classList.remove('busy');button.disabled=false}
     });
-    $('#closeDetail').addEventListener('click',()=>{state.selectedId='';$('#detail').classList.remove('open')});
+    $('#closeDetail').addEventListener('click',()=>openDetail(''));
     $('#prevMonth').addEventListener('click',()=>{const [y,m]=state.month.split('-').map(Number),d=new Date(y,m-2,1,12);state.month=iso(d).slice(0,7);renderDetail()});
     $('#nextMonth').addEventListener('click',()=>{const [y,m]=state.month.split('-').map(Number),d=new Date(y,m,1,12);state.month=iso(d).slice(0,7);renderDetail()});
-    (async function start(){const token=savedKey();if(!token){openAuth();return}try{await loadHabits(token);closeAuth()}catch(error){handleError(error)}})();
+    (async function start(){const token=savedKey();if(!token){openAuth();return}try{await loadHabits(token);closeAuth()}catch(error){if(error.code==='UNAUTHORIZED')forgetKey();openAuth(error.message)}})();
   </script>
 </body>
 </html>
