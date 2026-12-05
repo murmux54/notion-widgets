@@ -2,8 +2,12 @@ const CONFIG = Object.freeze({
   notionVersion: '2026-03-11',
   dailyDataSourceId: '292b6d9e-ed1d-80ab-9d8d-000b936c2fce',
   tasksDataSourceId: '37cb6d9e-ed1d-801a-8afe-000b9027f387',
+  habitsDataSourceId: '42db6d9e-ed1d-819b-9a84-000bbc97021e',
+  habitLogDataSourceId: '42db6d9e-ed1d-813f-9ca4-000bf3bc1823',
   timeZone: 'Asia/Tokyo',
   maxTasks: 50,
+  maxHabits: 100,
+  maxHabitLogs: 5000,
   maxRequestBytes: 12000,
 });
 
@@ -28,12 +32,94 @@ function doPost(e) {
 
     switch (action) {
       case 'dashboard': return getDashboard_();
+      case 'habits': return getHabitDashboard_();
       case 'saveDaily': return withWriteLock_(function () { return saveDaily_(payload); });
       case 'addTask': return withWriteLock_(function () { return addTask_(payload); });
       case 'completeTask': return withWriteLock_(function () { return completeTask_(payload); });
+      case 'toggleHabit': return withWriteLock_(function () { return toggleHabit_(payload); });
       default: throw clientError_('BAD_ACTION', '許可されていない操作です。');
     }
   }));
+}
+
+function getHabitDashboard_() {
+  const habitPages = query_(CONFIG.habitsDataSourceId, {
+    sorts: [{ property: '表示順', direction: 'ascending' }],
+    page_size: CONFIG.maxHabits,
+  }).results;
+  const logResult = queryAll_(CONFIG.habitLogDataSourceId, {
+    filter: { property: '達成', checkbox: { equals: true } },
+    sorts: [{ property: '日付', direction: 'ascending' }],
+  }, CONFIG.maxHabitLogs);
+
+  return {
+    ok: true,
+    date: today_(),
+    habits: habitPages.map(mapHabit_),
+    logs: logResult.results.map(mapHabitLog_),
+    historyComplete: !logResult.truncated,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function toggleHabit_(input) {
+  input = input || {};
+  const habitId = validPageId_(input.habitId);
+  const date = validHabitDate_(input.date);
+  if (typeof input.done !== 'boolean') {
+    throw clientError_('INVALID_INPUT', '達成状態が不正です。');
+  }
+
+  const habitPage = notion_('get', '/v1/pages/' + habitId);
+  const parentId = habitPage && habitPage.parent && habitPage.parent.data_source_id;
+  if (!parentId || normalizePageId_(parentId) !== normalizePageId_(CONFIG.habitsDataSourceId)) {
+    throw clientError_('NOT_ALLOWED', 'Habits DBにない習慣は更新できません。');
+  }
+  const habit = mapHabit_(habitPage);
+  if (habit.state !== '有効') {
+    throw clientError_('NOT_ALLOWED', '休止中の習慣は更新できません。');
+  }
+  if (habit.startDate && date < habit.startDate) {
+    throw clientError_('INVALID_INPUT', '開始日より前の記録は追加できません。');
+  }
+
+  const matches = query_(CONFIG.habitLogDataSourceId, {
+    filter: {
+      and: [
+        { property: '日付', date: { equals: date } },
+        { property: 'Habit', relation: { contains: habitId } },
+      ],
+    },
+    page_size: 3,
+  }).results;
+  if (matches.length > 1) {
+    throw clientError_('DUPLICATE_LOG', '同じ日・習慣の履歴が複数あります。Habit Logで重複を確認してください。');
+  }
+
+  if (matches.length) {
+    const page = notion_('patch', '/v1/pages/' + normalizePageId_(matches[0].id), {
+      properties: {
+        '達成': { checkbox: input.done },
+        'ログキー': { rich_text: [{ text: { content: habitId + ':' + date } }] },
+        '登録元': { select: { name: 'ウィジェット' } },
+      },
+    });
+    return { ok: true, changed: true, log: input.done ? mapHabitLog_(page) : null };
+  }
+  if (!input.done) return { ok: true, changed: false, log: null };
+
+  const page = notion_('post', '/v1/pages', {
+    parent: { type: 'data_source_id', data_source_id: CONFIG.habitLogDataSourceId },
+    properties: {
+      'ログ': { title: [{ text: { content: date + ' · ' + (habit.stableId || habit.id.slice(0, 8)) } }] },
+      'ログキー': { rich_text: [{ text: { content: habitId + ':' + date } }] },
+      '日付': { date: { start: date } },
+      'Habit': { relation: [{ id: habitId }] },
+      '達成': { checkbox: true },
+      '登録元': { select: { name: 'ウィジェット' } },
+    },
+  });
+  return { ok: true, changed: true, log: mapHabitLog_(page) };
 }
 
 function getDashboard_() {
@@ -156,6 +242,22 @@ function query_(dataSourceId, payload) {
   return notion_('post', '/v1/data_sources/' + dataSourceId + '/query', payload);
 }
 
+function queryAll_(dataSourceId, payload, maximum) {
+  const results = [];
+  let cursor = '';
+  let hasMore = true;
+  while (hasMore && results.length < maximum) {
+    const request = Object.assign({}, payload, { page_size: Math.min(100, maximum - results.length) });
+    if (cursor) request.start_cursor = cursor;
+    const response = query_(dataSourceId, request);
+    Array.prototype.push.apply(results, response.results || []);
+    hasMore = !!response.has_more;
+    cursor = response.next_cursor || '';
+    if (hasMore && !cursor) break;
+  }
+  return { results: results, truncated: hasMore };
+}
+
 function dailyProperties_(input, date) {
   const properties = { '日付': { date: { start: date } } };
   const rules = {
@@ -218,6 +320,38 @@ function mapTask_(page) {
   };
 }
 
+function mapHabit_(page) {
+  const p = page.properties || {};
+  return {
+    id: normalizePageId_(page.id),
+    stableId: uniqueIdValue_(p['安定ID']),
+    url: safeNotionUrl_(page.url),
+    name: titleValue_(p['名前']),
+    category: selectValue_(p['カテゴリ']),
+    frequency: selectValue_(p['頻度']),
+    weekdays: multiSelectValue_(p['対象曜日']),
+    weeklyTarget: numberValue_(p['週目標']),
+    criterion: richTextValue_(p['達成基準']),
+    mode: selectValue_(p['判定方式']),
+    order: numberValue_(p['表示順']),
+    state: selectValue_(p['状態']),
+    startDate: dateValue_(p['開始日']),
+  };
+}
+
+function mapHabitLog_(page) {
+  const p = page.properties || {};
+  const relations = relationValue_(p['Habit']);
+  return {
+    id: normalizePageId_(page.id),
+    habitId: relations.length ? normalizePageId_(relations[0]) : '',
+    date: dateValue_(p['日付']),
+    done: checkboxValue_(p['達成']),
+    value: numberValue_(p['値']),
+    note: richTextValue_(p['メモ']),
+  };
+}
+
 function parseRequest_(e) {
   const text = e && e.postData && e.postData.contents ? e.postData.contents : '';
   if (!text || text.length > CONFIG.maxRequestBytes) {
@@ -252,7 +386,7 @@ function constantTimeEquals_(a, b) {
 }
 
 function rateLimit_(action) {
-  const limits = { dashboard: 60, saveDaily: 20, addTask: 20, completeTask: 30 };
+  const limits = { dashboard: 60, habits: 60, saveDaily: 20, addTask: 20, completeTask: 30, toggleHabit: 60 };
   if (!limits[action]) return;
   const bucket = Utilities.formatDate(new Date(), CONFIG.timeZone, 'yyyyMMddHHmm');
   const key = 'rl:' + action + ':' + bucket;
@@ -270,13 +404,34 @@ function withWriteLock_(fn) {
 
 function safeNotionUrl_(value) {
   value = String(value || '');
-  return /^https:\/\/(?:www\.)?notion\.so\//i.test(value) ? value : '';
+  return /^https:\/\/(?:www\.)?notion\.so\//i.test(value) || /^https:\/\/app\.notion\.com\//i.test(value) ? value : '';
 }
 
 function numberValue_(property) { return property && property.number != null ? property.number : null; }
 function selectValue_(property) { return property && property.select ? property.select.name : ''; }
 function statusValue_(property) { return property && property.status ? property.status.name : ''; }
 function dateValue_(property) { return property && property.date ? property.date.start : ''; }
+function checkboxValue_(property) { return !!(property && property.checkbox); }
+function multiSelectValue_(property) {
+  return property && property.multi_select
+    ? property.multi_select.map(function (value) { return value.name || ''; }).filter(Boolean)
+    : [];
+}
+function richTextValue_(property) {
+  return property && property.rich_text
+    ? property.rich_text.map(function (value) { return value.plain_text || ''; }).join('')
+    : '';
+}
+function relationValue_(property) {
+  return property && property.relation
+    ? property.relation.map(function (value) { return value.id || ''; }).filter(Boolean)
+    : [];
+}
+function uniqueIdValue_(property) {
+  if (!property || !property.unique_id) return '';
+  const value = property.unique_id;
+  return (value.prefix ? value.prefix + '-' : '') + String(value.number == null ? '' : value.number);
+}
 function titleValue_(property) {
   return property && property.title
     ? property.title.map(function (value) { return value.plain_text || ''; }).join('')
@@ -284,6 +439,16 @@ function titleValue_(property) {
 }
 
 function today_() { return Utilities.formatDate(new Date(), CONFIG.timeZone, 'yyyy-MM-dd'); }
+function validHabitDate_(value) {
+  const date = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw clientError_('INVALID_INPUT', '日付が不正です。');
+  const parsed = new Date(date + 'T00:00:00+09:00');
+  if (isNaN(parsed.getTime()) || Utilities.formatDate(parsed, CONFIG.timeZone, 'yyyy-MM-dd') !== date) {
+    throw clientError_('INVALID_INPUT', '日付が不正です。');
+  }
+  if (date > today_()) throw clientError_('INVALID_INPUT', '未来の記録は追加できません。');
+  return date;
+}
 function normalizePageId_(value) { return String(value || '').replace(/-/g, '').toLowerCase(); }
 function validPageId_(value) {
   const normalized = normalizePageId_(value);

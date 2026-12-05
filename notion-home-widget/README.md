@@ -1,10 +1,10 @@
 # Notion HOME Today widget
 
-Notion HOME の Daily と Today’s ToDo を、Notionデスクトップアプリでも表示できるようにするウィジェットです。
+Notion HOME の Daily、Today’s ToDo、Habit Trackerを、Notionデスクトップアプリでも表示できるようにするウィジェットです。
 
 - 表示: GitHub Pages の `today.html`
 - データ処理: Google Apps Script のWeb API
-- 保存先: 既存のNotion Daily / Tasksデータソース
+- 保存先: 既存のNotion Daily / Tasksと、Habit Tracker用のHabits / Habit Logデータソース
 - 秘密情報: GASのスクリプト プロパティだけに保存
 
 公開HTMLにNotionトークンやアクセスキーは含めません。GASは「ウェブアプリにアクセスできるユーザー: 全員」で公開しますが、すべてのデータ取得・更新は32文字以上の `WIDGET_KEY` がないと実行できません。GETリクエストはヘルスチェックだけを返し、Notionデータを返しません。
@@ -12,6 +12,7 @@ Notion HOME の Daily と Today’s ToDo を、Notionデスクトップアプリ
 ## ファイル
 
 - `/today.html`: Notionに埋め込む公開UI
+- `/habit.html`: 週間チェック、月間カレンダー、年間ヒートマップ、継続記録を表示する公開UI
 - `/notion-home-widget/Code.gs`: 認証付きGAS API
 - `/notion-home-widget/Index.html`: 旧GAS内UI（新構成では未使用）
 - `/notion-home-widget/appsscript.json`: GAS設定
@@ -42,6 +43,10 @@ Apps Scriptの「プロジェクトの設定」→「スクリプト プロパ�
 
 `https://murmux54.github.io/notion-widgets/today.html`
 
+Habit Tracker:
+
+`https://murmux54.github.io/notion-widgets/habit.html`
+
 初回表示時に `WIDGET_KEY` を入力します。「この端末に保存する」をオンにすると、キーはそのブラウザのローカルストレージだけに保存されます。共有端末ではオフにしてください。
 
 ### 4. Notion HOME
@@ -59,13 +64,17 @@ Apps Scriptの「プロジェクトの設定」→「スクリプト プロパ�
 
 - Daily data source: `292b6d9e-ed1d-80ab-9d8d-000b936c2fce`
 - Tasks data source: `37cb6d9e-ed1d-801a-8afe-000b9027f387`
+- Habits data source: `42db6d9e-ed1d-819b-9a84-000bbc97021e`
+- Habit Log data source: `42db6d9e-ed1d-813f-9ca4-000bf3bc1823`
 
-更新できるのは当日分だけです。Dailyは許可した6項目だけ、Tasksはタスク名・日付・状況・優先度だけを扱います。完了APIは、当日の未完了タスクとしてTasksデータソースから確認できたページだけを更新します。
+DailyとTasksで更新できるのは当日分だけです。Dailyは許可した6項目だけ、Tasksはタスク名・日付・状況・優先度だけを扱います。完了APIは、当日の未完了タスクとしてTasksデータソースから確認できたページだけを更新します。
+
+Habit TrackerはHabits DBの有効な習慣だけを表示します。チェック操作はHabits DBに存在する有効な習慣、開始日以降、Asia/Tokyoの当日以前に限定されます。同日同習慣はHabit Logの既存行を更新し、GASの書き込みロックで同時登録を防ぎます。チェック解除後も行は残るため、履歴を削除しません。
 
 ## セキュリティ上の注意
 
 - `NOTION_TOKEN` と `WIDGET_KEY` を公開HTMLやGitHubへ置かない。
 - GASの実行ログへリクエスト本文やトークンを出力しない。
 - `WIDGET_KEY` を共有した疑いがある場合は、スクリプト プロパティの値だけを交換する。
-- NotionインテグレーションはDaily DBとTasks DBだけに接続する。
+- NotionインテグレーションはDaily、Tasks、Habits、Habit Log DBだけに接続する。
 - 共有端末では「この端末に保存する」をオフにし、利用後に「キー変更」を押して保存キーを消す。

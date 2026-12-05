@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Habit Tracker</title>
+  <style>
+    :root{color-scheme:dark;--bg:#191919;--panel:#202020;--panel2:#252525;--text:#e6e5e2;--sub:#aaa9a5;--faint:#74736f;--line:#343434;--green:#70c48f;--green2:#284c37;--blue:#7fa6d9;--danger:#efaaa6;--radius:12px}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input{font:inherit}button{color:inherit}
+    .shell{max-width:1180px;margin:0 auto;padding:18px}.top{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}.eyebrow{font-size:11px;letter-spacing:.18em;color:var(--sub);font-weight:700}.range{font-size:24px;font-weight:700;letter-spacing:-.02em}.top-actions{display:flex;align-items:center;gap:8px}.updated{font-size:11px;color:var(--faint)}
+    .quiet,.icon-btn{border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 10px;cursor:pointer}.quiet:hover,.icon-btn:hover{background:var(--panel2)}
+    .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px}.stat-label{font-size:11px;color:var(--sub);letter-spacing:.06em}.stat-value{font-size:24px;font-weight:700;margin-top:2px}.stat-note{font-size:11px;color:var(--faint)}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.card-head{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.card-title{font-weight:700}.card-copy{font-size:11px;color:var(--sub)}
+    .table-wrap{overflow:auto}.matrix{width:100%;min-width:760px;border-collapse:collapse}.matrix th,.matrix td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:center}.matrix tr:last-child td{border-bottom:0}.matrix th{font-size:11px;color:var(--sub);font-weight:600}.matrix .habit-col{position:sticky;left:0;z-index:2;text-align:left;background:var(--panel);min-width:250px}.habit-btn{border:0;background:none;padding:0;text-align:left;cursor:pointer}.habit-btn:hover .habit-name{text-decoration:underline}.habit-name{display:block;font-weight:650}.habit-meta{display:block;font-size:11px;color:var(--sub);margin-top:2px}.badge{display:inline-block;margin-right:6px;border:1px solid var(--line);border-radius:999px;padding:1px 6px;color:var(--sub)}
+    .day-head.today{color:var(--green)}.check{width:28px;height:28px;border-radius:8px;border:1px solid #484848;background:#242424;cursor:pointer;position:relative}.check:hover:not(:disabled){border-color:#777}.check.done{background:var(--green2);border-color:var(--green)}.check.done:after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#b9e8c9;font-weight:800}.check:disabled{opacity:.24;cursor:default}.check.busy{opacity:.5}
+    .error{display:none;background:#2b2020;border:1px solid #573432;color:var(--danger);padding:10px 12px;border-radius:9px;margin-bottom:12px}.loading{pointer-events:none;opacity:.72}
+    .detail{margin-top:12px;display:none}.detail.open{display:block}.detail-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px;border-bottom:1px solid var(--line)}.detail-name{font-size:20px;font-weight:700}.detail-sub{color:var(--sub);font-size:12px}.detail-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px}.mini{background:var(--panel2);border-radius:9px;padding:10px}.mini b{display:block;font-size:19px}.mini span{font-size:11px;color:var(--sub)}
+    .detail-grid{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(360px,1.1fr);gap:12px;padding:0 12px 12px}.subcard{border:1px solid var(--line);border-radius:10px;padding:11px;min-width:0}.subhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.subhead b{font-size:12px}.month-nav{display:flex;align-items:center;gap:6px}.month-nav button{padding:3px 7px}.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal-label{text-align:center;color:var(--faint);font-size:10px}.cal-day{min-height:34px;border-radius:7px;background:#232323;color:var(--sub);padding:5px;font-size:11px}.cal-day.blank{background:transparent}.cal-day.done{background:var(--green2);color:#c9efd5;box-shadow:inset 0 0 0 1px #477c59}.cal-day.future,.cal-day.off{opacity:.35}
+    .heat-wrap{overflow:auto;padding-bottom:4px}.heat-grid{display:grid;grid-template-columns:repeat(53,10px);grid-template-rows:repeat(7,10px);grid-auto-flow:column;gap:3px;width:max-content}.heat{width:10px;height:10px;border-radius:2px;background:#292929}.heat.done{background:var(--green)}.heat.future,.heat.off{opacity:.25}.history-note{color:var(--danger);font-size:11px;margin-top:8px}
+    .gate{position:fixed;inset:0;background:rgba(18,18,18,.96);display:none;place-items:center;padding:20px;z-index:20}.gate.open{display:grid}.gate-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}.gate-title{font-size:20px;font-weight:700}.gate-copy{color:var(--sub);margin:8px 0 14px}.field label{display:block;font-size:11px;color:var(--sub);margin-bottom:4px}.field input{width:100%;background:#181818;color:var(--text);border:1px solid #494949;border-radius:8px;padding:10px}.remember{display:flex;gap:8px;align-items:center;color:var(--sub);margin:10px 0}.primary{width:100%;border:0;background:#e7e6e2;color:#1d1d1d;border-radius:8px;padding:10px;font-weight:700;cursor:pointer}.gate-error{min-height:20px;color:var(--danger);font-size:12px;margin:6px 0}
+    @media(max-width:720px){.shell{padding:12px}.range{font-size:20px}.top{align-items:center}.updated{display:none}.summary{grid-template-columns:1fr 1fr}.summary .stat:last-child{grid-column:1/-1}.matrix .habit-col{min-width:190px}.detail-grid{grid-template-columns:1fr}.detail-stats{grid-template-columns:repeat(3,1fr)}.mini{padding:8px}.mini b{font-size:17px}}
+  </style>
+</head>
+<body>
+  <noscript><div class="error" style="display:block">このウィジェットにはJavaScriptが必要です。</div></noscript>
+  <main class="shell" id="app" hidden>
+    <div class="top"><div><div class="eyebrow">HABIT TRACKER</div><div class="range" id="range">—</div></div><div class="top-actions"><span class="updated" id="updated"></span><button class="quiet" id="changeKey" type="button">キー変更</button></div></div>
+    <div class="error" id="error" role="alert"></div>
+    <section class="summary">
+      <div class="stat"><div class="stat-label">今日の達成</div><div class="stat-value" id="todayCount">—</div><div class="stat-note" id="todayRate">—</div></div>
+      <div class="stat"><div class="stat-label">今週の実績</div><div class="stat-value" id="weekCount">—</div><div class="stat-note" id="weekRate">—</div></div>
+      <div class="stat"><div class="stat-label">有効な習慣</div><div class="stat-value" id="activeCount">—</div><div class="stat-note">Notionの表示順で自動反映</div></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><div class="card-title">週間チェック</div><div class="card-copy">未来日と対象外日は編集できません</div></div></div>
+      <div class="table-wrap"><table class="matrix"><thead id="matrixHead"></thead><tbody id="matrixBody"></tbody></table></div>
+    </section>
+    <section class="card detail" id="detail">
+      <div class="detail-top"><div><div class="detail-name" id="detailName"></div><div class="detail-sub" id="detailSub"></div></div><button class="icon-btn" id="closeDetail" type="button">閉じる</button></div>
+      <div class="detail-stats"><div class="mini"><b id="streak">0日</b><span>連続日数</span></div><div class="mini"><b id="best">0日</b><span>最長記録</span></div><div class="mini"><b id="completion">0%</b><span>達成率</span></div></div>
+      <div class="detail-grid">
+        <div class="subcard"><div class="subhead"><b>月間カレンダー</b><div class="month-nav"><button class="icon-btn" id="prevMonth" type="button">‹</button><span id="monthLabel"></span><button class="icon-btn" id="nextMonth" type="button">›</button></div></div><div class="calendar" id="calendar"></div></div>
+        <div class="subcard"><div class="subhead"><b id="heatTitle">年間ヒートマップ</b></div><div class="heat-wrap"><div class="heat-grid" id="heatmap"></div></div><div class="history-note" id="historyNote"></div></div>
+      </div>
+    </section>
+  </main>
+  <div class="gate" id="authGate"><form class="gate-card" id="authForm"><div class="gate-title">Habit Trackerを開く</div><div class="gate-copy">Todayウィジェットと同じアクセスキーを入力してください。キーはGitHubやURLには保存されません。</div><div class="field"><label for="accessKey">アクセスキー</label><input id="accessKey" type="password" minlength="32" autocomplete="off" required></div><label class="remember"><input id="rememberKey" type="checkbox" checked>この端末に保存する</label><div class="gate-error" id="authError" role="alert"></div><button class="primary" id="authSubmit">接続</button></form></div>
+  <script>
+    'use strict';
+    const API_URL='https://script.google.com/macros/s/AKfycby9evkpysGi7Xy1VmT-2PkPsZGc5pmGN3WCqKotZBngSCyVlSHNTCDFgBwszZy68rG7Ug/exec';
+    const TOKEN_KEY='notionHomeWidget.accessKey.v1';
+    const DAYS=['日','月','火','水','木','金','土'];
+    const state={token:'',today:'',habits:[],logs:[],historyComplete:true,selectedId:'',month:''};
+    const $=selector=>document.querySelector(selector);
+    const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const parseDate=value=>new Date(value+'T12:00:00');
+    const iso=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+    const addDays=(value,days)=>{const date=typeof value==='string'?parseDate(value):new Date(value);date.setDate(date.getDate()+days);return date};
+    const pct=(a,b)=>b?Math.round(a/b*100):0;
+    const monday=value=>{const date=typeof value==='string'?parseDate(value):new Date(value);return addDays(date,-((date.getDay()+6)%7))};
+    const logKey=(habitId,date)=>habitId+':'+date;
+
+    async function api(action,payload={},token=state.token){
+      let response;
+      try{response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,token,payload}),redirect:'follow',cache:'no-store',credentials:'omit'})}
+      catch(_){throw apiError('NETWORK','GAS APIに接続できません。デプロイ設定を確認してください。')}
+      if(!response.ok)throw apiError('HTTP','GAS APIからエラーが返されました ('+response.status+')。');
+      let result;try{result=await response.json()}catch(_){throw apiError('RESPONSE','GAS APIの応答を読み取れませんでした。')}
+      if(!result||!result.ok)throw apiError(result&&result.code||'API',result&&result.error||'処理に失敗しました。');
+      return result;
+    }
+    function apiError(code,message){const error=new Error(message);error.code=code;return error}
+    function setBusy(busy){$('#app').classList.toggle('loading',busy)}
+    function showError(error){const box=$('#error');box.textContent=error&&error.message?error.message:String(error);box.style.display='block'}
+    function hideError(){$('#error').style.display='none'}
+    function savedKey(){return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}
+    function rememberKey(token,persistent){localStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(TOKEN_KEY);(persistent?localStorage:sessionStorage).setItem(TOKEN_KEY,token);state.token=token}
+    function forgetKey(){localStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(TOKEN_KEY);state.token=''}
+    function openAuth(message=''){$('#app').hidden=true;$('#authGate').classList.add('open');$('#authError').textContent=message;$('#accessKey').value='';setTimeout(()=>$('#accessKey').focus(),0)}
+    function closeAuth(){$('#authGate').classList.remove('open');$('#app').hidden=false;$('#authError').textContent=''}
+    function handleError(error){setBusy(false);if(error&&error.code==='UNAUTHORIZED'){forgetKey();openAuth(error.message)}else showError(error)}
+
+    async function loadHabits(token=state.token){
+      setBusy(true);hideError();
+      try{const result=await api('habits',{},token);state.token=token;state.today=result.date;state.habits=result.habits||[];state.logs=(result.logs||[]).filter(log=>log.done);state.historyComplete=result.historyComplete!==false;state.month=result.date.slice(0,7);renderAll();$('#updated').textContent='更新 '+new Date(result.updatedAt).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});return result}
+      finally{setBusy(false)}
+    }
+    function activeHabits(){return state.habits.filter(habit=>habit.state==='有効').sort((a,b)=>(a.order??999)-(b.order??999))}
+    function doneSet(habitId){return new Set(state.logs.filter(log=>log.habitId===habitId&&log.done).map(log=>log.date))}
+    function due(habit,date){
+      if(habit.state!=='有効'||date>state.today||(habit.startDate&&date<habit.startDate))return false;
+      if(habit.frequency==='曜日指定')return (habit.weekdays||[]).includes(DAYS[parseDate(date).getDay()]);
+      return true;
+    }
+    function scheduledDates(habit,start,end){const dates=[];for(let cursor=parseDate(start),last=parseDate(end);cursor<=last;cursor=addDays(cursor,1)){const date=iso(cursor);if(due(habit,date))dates.push(date)}return dates}
+    function weekDates(){const start=monday(state.today);return Array.from({length:7},(_,index)=>iso(addDays(start,index)))}
+
+    function renderAll(){renderSummary();renderMatrix();if(state.selectedId)renderDetail()}
+    function renderSummary(){
+      const habits=activeHabits(),dates=weekDates(),todayDue=habits.filter(h=>due(h,state.today)),keys=new Set(state.logs.map(log=>logKey(log.habitId,log.date)));
+      const todayDone=todayDue.filter(h=>keys.has(logKey(h.id,state.today))).length;
+      let weekDone=0,weekGoal=0;habits.forEach(h=>{const eligible=dates.filter(date=>due(h,date));const goal=h.frequency==='週回数'?Math.max(1,Number(h.weeklyTarget)||1):eligible.length;weekGoal+=goal;weekDone+=Math.min(goal,eligible.filter(date=>keys.has(logKey(h.id,date))).length)});
+      $('#todayCount').textContent=todayDone+' / '+todayDue.length;$('#todayRate').textContent=pct(todayDone,todayDue.length)+'%';$('#weekCount').textContent=weekDone+' / '+weekGoal;$('#weekRate').textContent=pct(weekDone,weekGoal)+'%';$('#activeCount').textContent=habits.length;
+      const range=dates[0].replaceAll('-','.')+' — '+dates[6].slice(5).replaceAll('-','.');$('#range').textContent=range;
+    }
+    function renderMatrix(){
+      const dates=weekDates(),today=state.today;
+      $('#matrixHead').innerHTML='<tr><th class="habit-col">習慣</th>'+dates.map(date=>{const d=parseDate(date);return '<th class="day-head '+(date===today?'today':'')+'">'+DAYS[d.getDay()]+'<br>'+String(d.getMonth()+1)+'/'+String(d.getDate())+'</th>'}).join('')+'</tr>';
+      const keys=new Set(state.logs.map(log=>logKey(log.habitId,log.date)));
+      $('#matrixBody').innerHTML=activeHabits().map(habit=>'<tr><td class="habit-col"><button class="habit-btn" data-detail="'+habit.id+'"><span class="habit-name"><span class="badge">'+esc(habit.category)+'</span>'+esc(habit.name)+'</span><span class="habit-meta">'+esc(habit.criterion||'基準なし')+'</span></button></td>'+dates.map(date=>{const completed=keys.has(logKey(habit.id,date)),enabled=due(habit,date);return '<td><button type="button" class="check '+(completed?'done':'')+'" data-habit="'+habit.id+'" data-date="'+date+'" aria-label="'+esc(habit.name)+' '+date+'" '+(enabled?'':'disabled')+'></button></td>'}).join('')+'</tr>').join('');
+    }
+
+    function habitStats(habit){
+      const done=doneSet(habit.id),start=habit.startDate||state.today;
+      if(habit.frequency==='週回数')return weeklyStats(habit,done,start);
+      const dates=scheduledDates(habit,start,state.today);let run=0,best=0;
+      dates.forEach(date=>{run=done.has(date)?run+1:0;best=Math.max(best,run)});
+      let cursor=dates.length-1,current=0;if(cursor>=0&&dates[cursor]===state.today&&!done.has(dates[cursor]))cursor--;
+      while(cursor>=0&&done.has(dates[cursor])){current++;cursor--}
+      const completed=dates.filter(date=>done.has(date)).length;return{current,best,rate:pct(completed,dates.length),unit:'日'};
+    }
+    function weeklyStats(habit,done,start){
+      const target=Math.max(1,Number(habit.weeklyTarget)||1),first=monday(start),last=monday(state.today),weeks=[];
+      for(let cursor=first;cursor<=last;cursor=addDays(cursor,7)){const days=Array.from({length:7},(_,i)=>iso(addDays(cursor,i))).filter(date=>date>=start&&date<=state.today);weeks.push(Math.min(target,days.filter(date=>done.has(date)).length))}
+      let run=0,best=0;weeks.forEach(count=>{run=count>=target?run+1:0;best=Math.max(best,run)});let index=weeks.length-1,current=0;if(index>=0&&weeks[index]<target)index--;while(index>=0&&weeks[index]>=target){current++;index--}
+      return{current,best,rate:pct(weeks.reduce((sum,count)=>sum+count,0),weeks.length*target),unit:'週'};
+    }
+    function renderDetail(){
+      const habit=state.habits.find(item=>item.id===state.selectedId);if(!habit){state.selectedId='';$('#detail').classList.remove('open');return}
+      $('#detail').classList.add('open');$('#detailName').textContent=habit.name;$('#detailSub').textContent=[habit.category,habit.criterion,habit.frequency].filter(Boolean).join(' · ');
+      const stats=habitStats(habit);$('#streak').textContent=stats.current+stats.unit;$('#best').textContent=stats.best+stats.unit;$('#completion').textContent=stats.rate+'%';$('#historyNote').textContent=state.historyComplete?'':'履歴件数が上限に達したため、最長記録と達成率は参考値です。';renderCalendar(habit);renderHeatmap(habit);
+    }
+    function renderCalendar(habit){
+      const [year,month]=state.month.split('-').map(Number),first=new Date(year,month-1,1,12),last=new Date(year,month,0,12),done=doneSet(habit.id),cells=[];$('#monthLabel').textContent=year+'年'+month+'月';DAYS.slice(1).concat('日').forEach(day=>cells.push('<div class="cal-label">'+day+'</div>'));
+      const pad=(first.getDay()+6)%7;for(let i=0;i<pad;i++)cells.push('<div class="cal-day blank"></div>');
+      for(let day=1;day<=last.getDate();day++){const date=iso(new Date(year,month-1,day,12)),classes=['cal-day'];if(done.has(date))classes.push('done');if(date>state.today)classes.push('future');else if(!due(habit,date))classes.push('off');cells.push('<div class="'+classes.join(' ')+'" title="'+date+'">'+day+'</div>')}$('#calendar').innerHTML=cells.join('');
+    }
+    function renderHeatmap(habit){
+      const year=Number(state.today.slice(0,4)),first=new Date(year,0,1,12),last=new Date(year,11,31,12),offset=first.getDay(),done=doneSet(habit.id),cells=[];$('#heatTitle').textContent=year+'年 ヒートマップ';
+      for(let cursor=first,index=0;cursor<=last;cursor=addDays(cursor,1),index++){const date=iso(cursor),week=Math.floor((offset+index)/7)+1,row=cursor.getDay()+1,classes=['heat'];if(done.has(date))classes.push('done');if(date>state.today)classes.push('future');else if(!due(habit,date))classes.push('off');cells.push('<span class="'+classes.join(' ')+'" style="grid-column:'+week+';grid-row:'+row+'" title="'+date+'"></span>')}$('#heatmap').innerHTML=cells.join('');
+    }
+
+    $('#authForm').addEventListener('submit',async event=>{event.preventDefault();const token=$('#accessKey').value.trim(),button=$('#authSubmit');button.disabled=true;$('#authError').textContent='接続中…';try{await loadHabits(token);rememberKey(token,$('#rememberKey').checked);closeAuth()}catch(error){forgetKey();$('#authError').textContent=error.message}finally{button.disabled=false}});
+    $('#changeKey').addEventListener('click',()=>{forgetKey();openAuth()});
+    $('#matrixBody').addEventListener('click',async event=>{
+      const detail=event.target.closest('[data-detail]');if(detail){state.selectedId=detail.dataset.detail;state.month=state.today.slice(0,7);renderDetail();$('#detail').scrollIntoView({behavior:'smooth',block:'start'});return}
+      const button=event.target.closest('.check');if(!button||button.disabled)return;const done=!button.classList.contains('done');button.classList.add('busy');button.disabled=true;hideError();
+      try{const result=await api('toggleHabit',{habitId:button.dataset.habit,date:button.dataset.date,done});state.logs=state.logs.filter(log=>!(log.habitId===button.dataset.habit&&log.date===button.dataset.date));if(result.log)state.logs.push(result.log);renderAll()}
+      catch(error){handleError(error)}finally{button.classList.remove('busy');button.disabled=false}
+    });
+    $('#closeDetail').addEventListener('click',()=>{state.selectedId='';$('#detail').classList.remove('open')});
+    $('#prevMonth').addEventListener('click',()=>{const [y,m]=state.month.split('-').map(Number),d=new Date(y,m-2,1,12);state.month=iso(d).slice(0,7);renderDetail()});
+    $('#nextMonth').addEventListener('click',()=>{const [y,m]=state.month.split('-').map(Number),d=new Date(y,m,1,12);state.month=iso(d).slice(0,7);renderDetail()});
+    (async function start(){const token=savedKey();if(!token){openAuth();return}try{await loadHabits(token);closeAuth()}catch(error){handleError(error)}})();
+  </script>
+</body>
+</html>
